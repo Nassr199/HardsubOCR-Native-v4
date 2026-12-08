@@ -90,8 +90,8 @@ export component MainWindow inherits Window {
             if active-tab == 0: VerticalBox {
                 spacing: 14px;
                 GlassCard {
-                    padding: 18px;
                     VerticalBox {
+                        padding: 18px;
                         spacing: 10px;
                         Text {
                             text: "استخراج الترجمة المدمجة بأقصى سرعة عتادية";
@@ -132,8 +132,8 @@ export component MainWindow inherits Window {
                 spacing: 12px;
                 GlassCard {
                     vertical-stretch: 1;
-                    padding: 14px;
                     VerticalBox {
+                        padding: 14px;
                         spacing: 10px;
                         Text {
                             text: "تحديد منطقة الترجمة (ROI)";
@@ -153,8 +153,8 @@ export component MainWindow inherits Window {
                             Rectangle {
                                 x: parent.width * root.roi-left;
                                 y: parent.height * root.roi-top;
-                                width: parent.width * max(0.05, root.roi-right - root.roi-left);
-                                height: parent.height * max(0.05, root.roi-bottom - root.roi-top);
+                                width: parent.width * Math.max(0.05, root.roi-right - root.roi-left);
+                                height: parent.height * Math.max(0.05, root.roi-bottom - root.roi-top);
                                 background: #5FD4C428;
                                 border-width: 2px;
                                 border-color: GlassTheme.teal;
@@ -183,8 +183,8 @@ export component MainWindow inherits Window {
             if active-tab == 2: VerticalBox {
                 spacing: 12px;
                 GlassCard {
-                    padding: 18px;
                     VerticalBox {
+                        padding: 18px;
                         spacing: 12px;
                         Text {
                             text: root.process-status;
@@ -199,7 +199,7 @@ export component MainWindow inherits Window {
                             background: #FFFFFF1A;
                             Rectangle {
                                 x: 0px;
-                                width: parent.width * clamp(root.progress-fraction, 0.0, 1.0);
+                                width: parent.width * Math.clamp(root.progress-fraction, 0.0, 1.0);
                                 height: parent.height;
                                 border-radius: 6px;
                                 background: GlassTheme.teal;
@@ -233,8 +233,8 @@ export component MainWindow inherits Window {
             if active-tab == 3: VerticalBox {
                 spacing: 10px;
                 GlassCard {
-                    padding: 12px;
                     VerticalBox {
+                        padding: 12px;
                         spacing: 8px;
                         LineEdit {
                             text <=> root.editor-text;
@@ -256,7 +256,6 @@ export component MainWindow inherits Window {
                     VerticalBox {
                         spacing: 8px;
                         for item in root.subtitles: GlassCard {
-                            padding: 12px;
                             TouchArea {
                                 clicked => {
                                     root.selected-cue = item.index;
@@ -287,8 +286,8 @@ export component MainWindow inherits Window {
             if active-tab == 4: VerticalBox {
                 spacing: 12px;
                 GlassCard {
-                    padding: 16px;
                     VerticalBox {
+                        padding: 16px;
                         spacing: 12px;
                         Text { text: "الإعدادات والاختبار العتادي"; color: GlassTheme.text-primary; font-size: 18px; font-weight: 700; horizontal-alignment: right; }
                         Switch { text: "مسار Vulkan Zero-Copy (AHardwareBuffer)"; checked <=> root.use-vulkan-zero-copy; }

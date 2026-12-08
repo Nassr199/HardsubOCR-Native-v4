@@ -8,7 +8,11 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     let mut bridge = cxx_build::bridge("src/ffi.rs");
-    bridge.include(native_dir.join("include")).std("c++20").compile("hardsub_cxx_bridge");
+    bridge.include(native_dir.join("include")).std("c++20");
+    if target_os == "android" {
+        bridge.cpp_link_stdlib("c++_static");
+    }
+    bridge.compile("hardsub_cxx_bridge");
 
     let cxx_out_dir = PathBuf::from(env::var("OUT_DIR").unwrap()).join("cxxbridge");
 

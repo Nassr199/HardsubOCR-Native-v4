@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 project(hardsub_native LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD_NO_CMAKE_FIND_ROOT_PATH REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_program(GLSLC_EXECUTABLE
@@ -12,7 +12,7 @@ find_program(GLSLC_EXECUTABLE
         "$ENV{ANDROID_NDK_HOME}/shader-tools/darwin-x86_64"
         "$ENV{ANDROID_NDK_HOME}/shader-tools/windows-x86_64"
         "$ENV{VULKAN_SDK}/bin"
-    REQUIRED
+    NO_CMAKE_FIND_ROOT_PATH REQUIRED
 )
 
 set(GENERATED_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders")
@@ -81,7 +81,7 @@ if(ANDROID)
         log
     )
 else()
-    find_package(Vulkan REQUIRED)
+    find_package(Vulkan NO_CMAKE_FIND_ROOT_PATH REQUIRED)
     target_link_libraries(hardsub_native PUBLIC Vulkan::Vulkan)
 endif()
 
