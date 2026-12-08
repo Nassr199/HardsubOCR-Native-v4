@@ -81,7 +81,7 @@ if(ANDROID)
         log
     )
 else()
-    find_package(Vulkan NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    find_package(Vulkan REQUIRED)
     target_link_libraries(hardsub_native PUBLIC Vulkan::Vulkan)
 endif()
 
