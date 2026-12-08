@@ -66,7 +66,7 @@ pub extern "system" fn Java_com_abdulrahman_hardsubocr_video_RustNative_nativeYu
             let rr = ((c + 1634 * vv) >> 10).clamp(0, 255);
             let gg = ((c - 833 * vv - 400 * uu) >> 10).clamp(0, 255);
             let bb = ((c + 2066 * uu) >> 10).clamp(0, 255);
-            argb[o + i] = (-0x1000000i32) | (rr << 16) | (gg << 8) | bb;
+            argb[o + i] = (0xFF00_0000u32 as i32) | (rr << 16) | (gg << 8) | bb;
         }
     }
 
