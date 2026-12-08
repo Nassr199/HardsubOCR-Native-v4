@@ -31,13 +31,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK 27 & Platform 35
+      - name: Configure Pre-installed Android SDK & NDK
         run: |
-          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
+          echo "Using NDK: $NDK_PATH"
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -50,10 +51,13 @@ jobs:
         run: |
           cargo ndk -t arm64-v8a -p 26 -o android/jniLibs build --release -p hardsub_ui
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
       - name: Package Debug APK
         working-directory: android
-        run: |
-          gradle assembleDebug
+        run: gradle assembleDebug
 
       - name: Upload Ready-to-Install APK
         uses: actions/upload-artifact@v4

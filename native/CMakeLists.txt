@@ -60,7 +60,6 @@ target_include_directories(hardsub_native
 
 target_compile_options(hardsub_native PRIVATE
     -O3
-    -fno-exceptions
     -fno-rtti
     -Wall
     -Wextra

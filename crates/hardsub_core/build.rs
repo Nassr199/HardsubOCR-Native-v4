@@ -8,7 +8,7 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     let mut bridge = cxx_build::bridge("src/ffi.rs");
-    bridge.std("c++20");
+    bridge.include(native_dir.join("include")).std("c++20").compile("hardsub_cxx_bridge");
 
     let cxx_out_dir = PathBuf::from(env::var("OUT_DIR").unwrap()).join("cxxbridge");
 

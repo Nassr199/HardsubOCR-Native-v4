@@ -1,7 +1,5 @@
-// Pure Native APK Packaging Wrapper — Zero Kotlin/Java business logic.
-// Compiles libhardsub_ui.so (Rust + Slint + C++20 Vulkan Zero-Copy) via cargo-ndk.
 plugins {
-    id("com.android.application")
+    id("com.android.application") version "8.7.3"
 }
 
 android {
@@ -32,19 +30,4 @@ android {
             useLegacyPackaging = false
         }
     }
-}
-
-val buildRustNative = tasks.register<Exec>("buildRustNative") {
-    workingDir = rootProject.projectDir
-    commandLine(
-        "cargo", "ndk",
-        "-t", "arm64-v8a",
-        "-p", "26",
-        "-o", "${projectDir}/jniLibs",
-        "build", "--release", "-p", "hardsub_ui"
-    )
-}
-
-tasks.named("preBuild") {
-    dependsOn(buildRustNative)
 }
