@@ -149,6 +149,7 @@ class VideoScanner(
         // GPU (Adreno / Mali / Xclipse …): per-pixel stage as a Vulkan compute shader on the phone's
         // own driver, verified pixel by pixel against the CPU
         var gpu: VulkanClassifier? = if (useGpu) VulkanClassifier.create { why -> onLog("🖥 Vulkan غير مستخدم: $why — المعالج المركزي") } else null
+        if (RustNative.loaded) onLog("🦀 ${RustNative.info}")
         gpu?.let { g ->
             onLog("🖥 Vulkan: ${g.summary}")
             if (g.isSoftware) onLog("🖥 الجهاز لا يقدّم معالجًا رسوميًا حقيقيًا عبر Vulkan (${g.device}) — المعالج المركزي أسرع")
@@ -200,7 +201,17 @@ class VideoScanner(
         fun lettersCpu(fr: RoiFrame): Analysed {
             val t0 = System.nanoTime()
             val a = fr.toArgb(capStep)
-            val m = com.abdulrahman.hardsubocr.core.ClassicViews.engineLetters(a, capW, capH)
+            val m = if (RustNative.loaded) {
+                val roots = IntArray(capW * capH)
+                val prm = com.abdulrahman.hardsubocr.core.ClassicViews.lettersParams(capW, capH)
+                if (RustNative.nativeLetterRoots(a, capW, capH, prm, roots)) {
+                    com.abdulrahman.hardsubocr.core.ClassicViews.lettersFromRoots(roots, capW, capH)
+                } else {
+                    com.abdulrahman.hardsubocr.core.ClassicViews.engineLetters(a, capW, capH)
+                }
+            } else {
+                com.abdulrahman.hardsubocr.core.ClassicViews.engineLetters(a, capW, capH)
+            }
             lettersCpuNanos.addAndGet(System.nanoTime() - t0); lettersCpuFrames.incrementAndGet()
             return Analysed(null, a, null, m)
         }

@@ -31,11 +31,15 @@ typedef struct {
     VkPipeline pipeline;
     VkDescriptorPool dpool;
     VkDescriptorSet dset;
-    VkBuffer buf[4];          /* yuv, argb, lab, st */
+    VkBuffer buf[4];          /* yuv (UMA), argb/lab/st (DEVICE_LOCAL VRAM for Adreno 850 atomics!) */
     VkDeviceMemory mem[4];
     void *map[4];
     int coherent[4];
     VkDeviceSize bytes[4];
+    VkBuffer stageBuf[2];     /* host-cached DMA readback for argb (0) and lab (1) */
+    VkDeviceMemory stageMem[2];
+    void *stageMap[2];
+    int stageCoherent[2];
     int n;                    /* pixels the buffers hold */
     int ready;
 } Letters;
@@ -185,7 +189,9 @@ static int make_buffer(HsocrVk *c, VkDeviceSize size, int forRead, VkBuffer *buf
     memset(&bi, 0, sizeof bi);
     bi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bi.size = size;
-    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    bi.usage = (forRead == 2) ? (VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
+             : (forRead == 3) ? VK_BUFFER_USAGE_TRANSFER_DST_BIT
+             : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkResult r = vkCreateBuffer(c->device, &bi, NULL, buf);
     if (r != VK_SUCCESS) { fail("vkCreateBuffer", r); return 0; }
@@ -198,7 +204,7 @@ static int make_buffer(HsocrVk *c, VkDeviceSize size, int forRead, VkBuffer *buf
         /* GPU-only atomic scratch buffer (st[]): keep strictly in DEVICE_LOCAL VRAM */
         t = mem_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (t < 0) t = mem_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    } else if (forRead == 1) {
+    } else if (forRead == 1 || forRead == 3) {
         /* reading back: prefer DEVICE_LOCAL + HOST_CACHED UMA on Adreno/Snapdragon */
         t = mem_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
         if (t < 0) t = mem_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -480,6 +486,12 @@ static void letters_free_buffers(HsocrVk *c) {
         if (L->mem[k]) vkFreeMemory(c->device, L->mem[k], NULL);
         L->map[k] = NULL; L->buf[k] = VK_NULL_HANDLE; L->mem[k] = VK_NULL_HANDLE; L->bytes[k] = 0;
     }
+    for (int k = 0; k < 2; k++) {
+        if (L->stageMap[k]) vkUnmapMemory(c->device, L->stageMem[k]);
+        if (L->stageBuf[k]) vkDestroyBuffer(c->device, L->stageBuf[k], NULL);
+        if (L->stageMem[k]) vkFreeMemory(c->device, L->stageMem[k], NULL);
+        L->stageMap[k] = NULL; L->stageBuf[k] = VK_NULL_HANDLE; L->stageMem[k] = VK_NULL_HANDLE;
+    }
     L->n = 0;
 }
 
@@ -561,8 +573,12 @@ static int letters_ensure(HsocrVk *c, int w, int h) {
     L->bytes[1] = (VkDeviceSize) n * 4;
     L->bytes[2] = (VkDeviceSize) n * 4;
     L->bytes[3] = (VkDeviceSize) n * 7 * 4;
-    for (int k = 0; k < 4; k++)
-        if (!make_buffer(c, L->bytes[k], k == 3 ? 2 : (k == 1 || k == 2 ? 1 : 0), &L->buf[k], &L->mem[k], &L->map[k], &L->coherent[k])) return 0;
+    /* buf[0]=yuv (host-write UMA); buf[1]=argb, buf[2]=lab (coherent volatile!), buf[3]=st -> ALL DEVICE_LOCAL VRAM */
+    if (!make_buffer(c, L->bytes[0], 0, &L->buf[0], &L->mem[0], &L->map[0], &L->coherent[0])) return 0;
+    for (int k = 1; k < 4; k++)
+        if (!make_buffer(c, L->bytes[k], 2, &L->buf[k], &L->mem[k], &L->map[k], &L->coherent[k])) return 0;
+    for (int k = 0; k < 2; k++)
+        if (!make_buffer(c, L->bytes[k + 1], 3, &L->stageBuf[k], &L->stageMem[k], &L->stageMap[k], &L->stageCoherent[k])) return 0;
     VkDescriptorBufferInfo bi[4];
     VkWriteDescriptorSet wr[4];
     memset(wr, 0, sizeof wr);
@@ -608,12 +624,22 @@ static int hsocr_vk_letters_mapped(HsocrVk *c, int w, int h, const int32_t prm[8
         vkCmdDispatch(c->cmd, (uint32_t) ((n + 63) / 64), 1, 1);
         vkCmdPipelineBarrier(c->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
     }
+    /* Transfer final argb + lab from DEVICE_LOCAL VRAM to host-cached staging buffers in one DMA pass */
+    VkMemoryBarrier tb;
+    memset(&tb, 0, sizeof tb);
+    tb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    tb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    tb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(c->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &tb, 0, NULL, 0, NULL);
+    VkBufferCopy copyReg = {0, 0, (VkDeviceSize) n * 4};
+    vkCmdCopyBuffer(c->cmd, L->buf[1], L->stageBuf[0], 1, &copyReg);
+    vkCmdCopyBuffer(c->cmd, L->buf[2], L->stageBuf[1], 1, &copyReg);
     VkMemoryBarrier hb;
     memset(&hb, 0, sizeof hb);
     hb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-    hb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-    vkCmdPipelineBarrier(c->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, NULL, 0, NULL);
+    vkCmdPipelineBarrier(c->cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, NULL, 0, NULL);
     r = vkEndCommandBuffer(c->cmd);
     if (r != VK_SUCCESS) { fail("letters: vkEndCommandBuffer", r); return 0; }
     VkSubmitInfo si;
@@ -626,11 +652,11 @@ static int hsocr_vk_letters_mapped(HsocrVk *c, int w, int h, const int32_t prm[8
     r = vkWaitForFences(c->device, 1, &c->fence, VK_TRUE, 5000000000ull);
     vkResetFences(c->device, 1, &c->fence);
     if (r != VK_SUCCESS) { fail("letters: vkWaitForFences", r); return 0; }
-    for (int k = 1; k <= 2; k++) if (!L->coherent[k]) {
+    for (int k = 0; k < 2; k++) if (!L->stageCoherent[k]) {
         VkMappedMemoryRange range;
         memset(&range, 0, sizeof range);
         range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        range.memory = L->mem[k];
+        range.memory = L->stageMem[k];
         range.size = VK_WHOLE_SIZE;
         vkInvalidateMappedMemoryRanges(c->device, 1, &range);
     }
@@ -649,8 +675,8 @@ int hsocr_vk_letters(HsocrVk *c, const uint8_t *y, const uint8_t *u, const uint8
     memcpy(in + n, u, (size_t) (cw * ch));
     memcpy(in + n + cw * ch, v, (size_t) (cw * ch));
     if (!hsocr_vk_letters_mapped(c, w, h, prm)) return 0;
-    memcpy(argb, L->map[1], (size_t) n * 4);
-    memcpy(lab, L->map[2], (size_t) n * 4);
+    memcpy(argb, L->stageMap[0], (size_t) n * 4);
+    memcpy(lab, L->stageMap[1], (size_t) n * 4);
     return 1;
 }
 
@@ -745,8 +771,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(nativeLetters)(JNIEnv *env, jclass cls, jlong 
     (*env)->GetByteArrayRegion(env, u, 0, cw * ch, in + n);
     (*env)->GetByteArrayRegion(env, v, 0, cw * ch, in + n + cw * ch);
     if (!hsocr_vk_letters_mapped(c, w, hgt, p32)) return JNI_FALSE;
-    (*env)->SetIntArrayRegion(env, argbOut, 0, n, (const jint *) L->map[1]);
-    (*env)->SetIntArrayRegion(env, labOut, 0, n, (const jint *) L->map[2]);
+    (*env)->SetIntArrayRegion(env, argbOut, 0, n, (const jint *) L->stageMap[0]);
+    (*env)->SetIntArrayRegion(env, labOut, 0, n, (const jint *) L->stageMap[1]);
     return JNI_TRUE;
 }
 

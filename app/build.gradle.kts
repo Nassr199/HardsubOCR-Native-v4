@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 50
-        versionName = "ZeroCopy-3.0.28"
+        versionName = "Rust-VRAM-3.0.28"
         // 3.0.28: the device test of the video player (workflow "mpv check", on an emulator)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

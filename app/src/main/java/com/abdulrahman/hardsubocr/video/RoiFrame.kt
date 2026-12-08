@@ -63,11 +63,12 @@ class RoiFrame(val w: Int, val h: Int) {
         return LumaGrid(gw, gh, data)
     }
 
-    /** BT.601 limited-range → ARGB, every [step] pixels (same math as [Yuv.toArgb]). */
+    /** BT.601 limited-range → ARGB, every [step] pixels (Rust native fast-path, bit-identical). */
     fun toArgb(step: Int): IntArray {
         val ow = maxOf(1, w / step)
         val oh = maxOf(1, h / step)
         val px = IntArray(ow * oh)
+        if (RustNative.loaded && RustNative.nativeYuvToArgb(y, u, v, w, h, step, px)) return px
         for (j in 0 until oh) {
             val sy = j * step
             val cy = minOf(ch - 1, sy shr 1)
