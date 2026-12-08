@@ -1,0 +1,18 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# built in CI (native/build_android.sh)
+app/src/main/jniLibs/
+native/classify.spv.inc
+
+# the title font, packed in CI from the encrypted copy (tools/fonts.sh); never committed
+app/src/main/assets/type/
+native/letters.spv.inc

@@ -1,0 +1,21 @@
+name: Vulkan test
+
+# GPU work in progress: the shaders and the native library built for every ABI with the NDK, then the very
+# same code run on Mesa lavapipe and compared with the CPU, pixel by pixel. Nothing is released from here.
+on:
+  push:
+    branches: [ "vk-test" ]
+
+jobs:
+  vulkan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Vulkan library (NDK clang + glslc, all ABIs)
+        run: bash native/build_android.sh
+
+      - name: Test the Vulkan shaders against the CPU (Mesa lavapipe)
+        run: bash native/test_lavapipe.sh
