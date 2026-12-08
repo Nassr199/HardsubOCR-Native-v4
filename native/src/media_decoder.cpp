@@ -257,7 +257,7 @@ bool MediaDecoder::decode_next_frame(AcquiredFrame& out_frame, bool& out_eos) {
                     out_frame.reset(image, ahb, fence_fd, bi.presentationTimeUs);
                     return true;
                 }
-                if (fence_fd >= 0) close(fence_fd);
+                if (fence_fd >= 0) ::close(fence_fd);
                 AImage_delete(image);
             }
         }
