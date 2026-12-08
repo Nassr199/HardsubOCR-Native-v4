@@ -34,11 +34,18 @@ jobs:
       - name: Configure Pre-installed Android SDK & NDK
         run: |
           NDK_PATH="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
+          SDKMGR="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -1)"
           echo "Using NDK: $NDK_PATH"
+          echo "Using sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+          JAR_PATH="$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)"
+          PLAT_NAME="$(basename "$(dirname "$JAR_PATH")")"
+          echo "Using ANDROID_JAR: $JAR_PATH ($PLAT_NAME)"
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_JAR=$JAR_PATH" >> $GITHUB_ENV
+          echo "ANDROID_PLATFORM=$PLAT_NAME" >> $GITHUB_ENV
 
       - uses: dtolnay/rust-toolchain@stable
         with:
