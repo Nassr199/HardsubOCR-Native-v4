@@ -1,0 +1,10 @@
+[package]
+name = "hardsub_bench"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hardsub_core = { path = "../hardsub_core" }
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true

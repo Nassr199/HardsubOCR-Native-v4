@@ -1,0 +1,86 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) uniform sampler2D uExternalFrame;
+layout(std430, set = 0, binding = 1) writeonly buffer OutLum { uint lum[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer OutYuv { uint yuv[]; };
+
+layout(push_constant) uniform ExtractPC {
+    ivec4 roi;      // roiX, roiY, roiW, roiH
+    ivec4 frame;    // frameW, frameH, step, pass (0 = Y/Luma, 1 = U/V)
+    ivec4 layout_;  // cw, ch, uWordOffset, vWordOffset
+    ivec4 flags;    // writeLum, writeYuv, 0, 0
+} pc;
+
+vec3 sampleRgb(int sx, int sy) {
+    vec2 uv = (vec2(float(sx), float(sy)) + 0.5) / vec2(float(pc.frame.x), float(pc.frame.y));
+    return clamp(texture(uExternalFrame, uv).rgb, 0.0, 1.0) * 255.0;
+}
+
+uint rgbToLuma(vec3 rgb) {
+    int y = int(round(0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b));
+    return uint(clamp(y, 0, 255));
+}
+
+uint rgbToBt601Y(vec3 rgb) {
+    int y = int(round(0.257 * rgb.r + 0.504 * rgb.g + 0.098 * rgb.b)) + 16;
+    return uint(clamp(y, 16, 235));
+}
+
+uint rgbToBt601U(vec3 rgb) {
+    int u = int(round(-0.148 * rgb.r - 0.291 * rgb.g + 0.439 * rgb.b)) + 128;
+    return uint(clamp(u, 16, 240));
+}
+
+uint rgbToBt601V(vec3 rgb) {
+    int v = int(round(0.439 * rgb.r - 0.368 * rgb.g - 0.071 * rgb.b)) + 128;
+    return uint(clamp(v, 16, 240));
+}
+
+void main() {
+    int word = int(gl_GlobalInvocationID.x);
+    int w = pc.roi.z;
+    int h = pc.roi.w;
+    int step = max(pc.frame.z, 1);
+
+    if (pc.frame.w == 0) {
+        int n = w * h;
+        if (word * 4 >= n) return;
+        uint lumWord = 0u;
+        uint yWord = 0u;
+        for (int k = 0; k < 4; k++) {
+            int i = word * 4 + k;
+            if (i >= n) break;
+            int x = i % w;
+            int y = i / w;
+            int sx = min(pc.roi.x + x * step, pc.frame.x - 1);
+            int sy = min(pc.roi.y + y * step, pc.frame.y - 1);
+            vec3 rgb = sampleRgb(sx, sy);
+            if (pc.flags.x != 0) lumWord |= rgbToLuma(rgb) << uint(k * 8);
+            if (pc.flags.y != 0) yWord |= rgbToBt601Y(rgb) << uint(k * 8);
+        }
+        if (pc.flags.x != 0) lum[word] = lumWord;
+        if (pc.flags.y != 0) yuv[word] = yWord;
+    } else {
+        if (pc.flags.y == 0) return;
+        int cw = pc.layout_.x;
+        int ch = pc.layout_.y;
+        int cn = cw * ch;
+        if (word * 4 >= cn) return;
+        uint uWord = 0u;
+        uint vWord = 0u;
+        for (int k = 0; k < 4; k++) {
+            int i = word * 4 + k;
+            if (i >= cn) break;
+            int cx = i % cw;
+            int cy = i / cw;
+            int sx = min(pc.roi.x + (cx * 2) * step, pc.frame.x - 1);
+            int sy = min(pc.roi.y + (cy * 2) * step, pc.frame.y - 1);
+            vec3 rgb = sampleRgb(sx, sy);
+            uWord |= rgbToBt601U(rgb) << uint(k * 8);
+            vWord |= rgbToBt601V(rgb) << uint(k * 8);
+        }
+        yuv[pc.layout_.z + word] = uWord;
+        yuv[pc.layout_.w + word] = vWord;
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "hardsub_ui"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "hardsub_ui"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hardsub_core = { path = "../hardsub_core" }
+slint.workspace = true
+log.workspace = true
+android_logger.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+
+[build-dependencies]
+slint-build.workspace = true
