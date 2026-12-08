@@ -45,11 +45,11 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        run: sudo apt-get update && sudo apt-get install -y glslc cmake ninja-build && cargo install cargo-ndk --locked
 
       - name: Build libhardsub_ui.so (arm64-v8a)
         run: |
-          cargo ndk -t arm64-v8a -p 26 -o android/jniLibs build --release -p hardsub_ui
+          cargo ndk -t arm64-v8a --platform 26 -o android/jniLibs build --release -p hardsub_ui
 
       - uses: gradle/actions/setup-gradle@v4
         with:
